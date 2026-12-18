@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GenPro E-commerce: C4 stage review</title>
+<style>
+  :root { --ink:#1b2430; --muted:#5d6b7a; --line:#dfe5ec; --bg:#f4f6f9; --card:#fff; --accent:#2f6fb5;
+          --new:#1a8f4a; --chg:#d98a00; --rem:#c0392b; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; margin:0; color:var(--ink); background:var(--bg); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:18px 32px 0; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:19px; margin:0 0 2px; letter-spacing:-.01em; }
+  header p { margin:0 0 12px; color:var(--muted); font-size:13px; }
+  .tabs { display:flex; gap:4px; }
+  .tab { font:inherit; font-size:14px; padding:9px 18px; border:1px solid transparent; border-bottom:none; background:none;
+         color:var(--muted); border-radius:8px 8px 0 0; cursor:pointer; }
+  .tab:hover { color:var(--ink); }
+  .tab.on { background:var(--bg); color:var(--ink); border-color:var(--line); font-weight:600; margin-bottom:-1px; }
+  .tab small { display:block; font-weight:400; font-size:11px; color:var(--muted); }
+  main { max-width:1280px; margin:0 auto; padding:24px 32px 70px; }
+  .lead { font-size:15px; max-width:900px; margin:0 0 18px; }
+  .bar { display:flex; align-items:center; flex-wrap:wrap; gap:18px; margin-bottom:10px; font-size:13px; color:var(--muted); }
+  .bar label { display:flex; gap:6px; align-items:center; cursor:pointer; color:var(--ink); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:22px; height:12px; border-radius:3px; display:inline-block; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; box-shadow:0 1px 2px rgba(20,30,50,.04); }
+  svg.diagram { width:100%; height:auto; display:block; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:20px; }
+  @media (max-width:900px){ .grid{ grid-template-columns:1fr; } main{padding:18px;} header{padding:14px 18px 0;} }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+  .card ul { margin:0; padding-left:18px; font-size:14px; }
+  .card li { margin:5px 0; }
+  .card li.q::marker { color:var(--chg); }
+  .tag { font-size:11px; font-weight:700; padding:1px 7px; border-radius:10px; color:#fff; margin-right:6px; vertical-align:1px; }
+  .tag.new { background:var(--new); } .tag.chg { background:var(--chg); } .tag.rem { background:var(--rem); }
+  .steps { display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin-top:4px; }
+  .step { flex:1 1 150px; background:#f0f5fb; border:1px solid #cfdcec; border-radius:10px; padding:8px 10px; font-size:13px; position:relative; }
+  .step b { display:inline-block; width:20px; height:20px; line-height:20px; text-align:center; border-radius:50%; background:var(--accent); color:#fff; font-size:11px; margin-right:6px; }
+  .step.bad { background:#fdf1ef; border-color:#f0c9c3; } .step.bad b { background:var(--rem); }
+  .step.good { background:#eef8f2; border-color:#c3e3cf; } .step.good b { background:var(--new); }
+  .foot { font-size:12px; color:var(--muted); margin-top:8px; }
+  .dl { font-size:12px; color:var(--accent); cursor:pointer; background:none; border:none; padding:0; text-decoration:underline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>GenPro E-commerce: path to cloud-native</h1>
+  <p>C4 container view with hosting boundaries, one stage per tab. Source of truth: <code>stages/*/workspace.dsl</code></p>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main>
+  <p class="lead" id="lead"></p>
+  <div class="bar">
+    <label><input type="checkbox" id="hl" checked> Highlight changes vs <b id="base"></b></label>
+    <div class="legend" id="legend"></div>
+    <button class="dl" id="dl">Download SVG</button>
+  </div>
+  <div class="card"><div id="svgwrap"></div></div>
+  <div class="foot" id="omit"></div>
+  <div id="extra"></div>
+  <div class="grid">
+    <div class="card"><h2>What changes</h2><ul id="changes"></ul></div>
+    <div class="card"><h2>Open questions</h2><ul id="open"></ul></div>
+  </div>
+</main>
+
+<script>
+/* ---------- drawing primitives ---------- */
+const C = { ink:'#1b2430', person:'#0b3a6b', ext:'#6b6b6b', ctr:'#2f6fb5', integ:'#b3621a', db:'#2f6fb5', queue:'#6d4fa0', ops:'#6b6b6b',
+            new:'#1a8f4a', chg:'#d98a00', rem:'#c0392b', edge:'#4a5666' };
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function pathD(pts, r = 10) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x0,y0] = pts[i-1], [x1,y1] = pts[i], [x2,y2] = pts[i+1];
+    const l1 = Math.hypot(x1-x0, y1-y0), l2 = Math.hypot(x2-x1, y2-y1), rr = Math.min(r, l1/2, l2/2);
+    d += ` L${x1-(x1-x0)/l1*rr},${y1-(y1-y0)/l1*rr} Q${x1},${y1} ${x1+(x2-x1)/l2*rr},${y1+(y2-y1)/l2*rr}`;
+  }
+  const l = pts[pts.length-1];
+  return d + ` L${l[0]},${l[1]}`;
+}
+
+function groupSvg(g, hl) {
+  const st = hl && g.status ? g.status : null;
+  const stroke = st ? C[st] : '#9aa8b8';
+  const fill = g.tint || '#f8fafc';
+  return `<g>
+    <rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="${st?2.2:1.3}" stroke-dasharray="${st?'':'6 4'}"/>
+    <text x="${g.x+14}" y="${g.y+20}" font-size="11.5" font-weight="700" fill="${st?stroke:'#5d6b7a'}" letter-spacing=".03em">${esc(g.title.toUpperCase())}</text>
+  </g>`;
+}
+
+function nodeSvg(n, hl) {
+  const st = hl && n.status ? n.status : null;
+  const fill = C[n.kind] || C.ctr;
+  const cx = n.x + n.w/2;
+  let shape;
+  if (n.kind === 'db') {
+    const ry = 9, x = n.x, y = n.y, w = n.w, h = n.h;
+    shape = `<path d="M${x},${y+ry} A${w/2},${ry} 0 0 1 ${x+w},${y+ry} V${y+h-ry} A${w/2},${ry} 0 0 1 ${x},${y+h-ry} Z" fill="${fill}"/>
+             <path d="M${x},${y+ry} A${w/2},${ry} 0 0 0 ${x+w},${y+ry}" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/>`;
+  } else {
+    const rx = n.kind === 'queue' ? 22 : (n.kind === 'person' ? 12 : 9);
+    shape = `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${rx}" fill="${fill}"/>`;
+  }
+  const outline = st ? `<rect x="${n.x-4}" y="${n.y-4}" width="${n.w+8}" height="${n.h+8}" rx="${(n.kind==='queue'?26:13)}" fill="none" stroke="${C[st]}" stroke-width="2.6"/>` : '';
+  const badge = st ? `<g><rect x="${n.x+n.w-34}" y="${n.y-12}" width="38" height="16" rx="8" fill="${C[st]}"/><text x="${n.x+n.w-15}" y="${n.y-1}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">${st==='new'?'NEW':'CHANGED'.slice(0,4)==='CHAN'?'CHG':''}</text></g>` : '';
+  const off = n.kind === 'person' ? 14 : 0;
+  const tx = cx;
+  let t = `<text x="${tx}" y="${n.y+22}" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">${esc(n.title)}</text>`;
+  if (n.tech) t += `<text x="${tx}" y="${n.y+37}" font-size="10" font-style="italic" fill="#fff" fill-opacity=".82" text-anchor="middle">${esc(n.tech)}</text>`;
+  (n.lines || []).forEach((ln, i) => { t += `<text x="${tx}" y="${n.y+54+i*13}" font-size="10.5" fill="#fff" fill-opacity=".95" text-anchor="middle">${esc(ln)}</text>`; });
+  const icon = '';
+  return `<g filter="url(#sh)">${shape}</g>${outline}${t}${icon}${badge}`;
+}
+const h2 = n => n.h/2;
+
+function edgeSvg(e, hl) {
+  const st = e.status;
+  if (st === 'removed' && !hl) return '';
+  const useHl = hl && st;
+  const col = useHl ? C[st === 'removed' ? 'rem' : st] : C.edge;
+  const dash = (st === 'removed' && hl) ? '7 5' : (e.dash ? '5 4' : '');
+  const mk = useHl ? (st === 'removed' ? 'rem' : st) : 'n';
+  const w = useHl ? 2.2 : 1.7;
+  let s = `<path d="${pathD(e.pts)}" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${dash}" marker-end="url(#ar-${mk})"${e.both?` marker-start="url(#ar-${mk})"`:''} ${st==='removed'&&hl?'opacity=".75"':''}/>`;
+  if (e.label && !(st === 'removed' && hl)) {
+    s += `<text x="${e.lx}" y="${e.ly}" font-size="10" fill="${useHl ? col : '#37445a'}" text-anchor="${e.anchor||'middle'}" font-weight="${useHl?600:500}" paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round">${esc(e.label)}</text>`;
+  }
+  return s;
+}
+
+function render(stage, hl) {
+  const defs = `<defs>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0b1b33" flood-opacity=".22"/></filter>
+    ${['n','new','chg','rem'].map(k => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${k==='n'?C.edge:C[k]}"/></marker>`).join('')}
+  </defs>`;
+  return `<svg class="diagram" id="svg" viewBox="0 0 1200 790" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, Segoe UI, sans-serif">${defs}
+    <rect width="1200" height="790" fill="#fff"/>
+    ${stage.groups.map(g => groupSvg(g, hl)).join('')}
+    ${stage.edges.map(e => edgeSvg(e, hl)).join('')}
+    ${stage.nodes.map(n => nodeSvg(n, hl)).join('')}
+  </svg>`;
+}
+
+/* ---------- shared nodes ---------- */
+const customer = { x:20, y:60, w:130, h:60, kind:'person', title:'Customer', tech:'[Person]', lines:[] };
+const admin    = { x:20, y:310, w:130, h:60, kind:'person', title:'E-commerce Admin', tech:'[Person, GenPro]', lines:[] };
+const employee = { x:20, y:660, w:130, h:60, kind:'person', title:'GenPro Employee', tech:'[Person]', lines:[] };
+const magento  = { x:270, y:65, w:230, h:80, kind:'ctr', title:'Magento E-commerce', tech:'[Magento]', lines:['Storefront, catalogue, orders','Runs the Skroutz integration'] };
+const skroutz  = { x:920, y:65, w:230, h:80, kind:'ext', title:'Skroutz Marketplace', tech:'[External, skroutz.gr]', lines:['Lists products,','sends marketplace orders'] };
+const erp      = { x:640, y:665, w:240, h:70, kind:'ext', title:'SoftOne ERP + cloud DB', tech:'[External, SoftOne Cloud]', lines:['System of record: items, prices, stock'] };
+const client   = { x:270, y:665, w:230, h:70, kind:'ctr', title:'SoftOne GenPro Client', tech:'[Desktop app]', lines:['Staff work in the ERP'] };
+
+const gPapaki  = { x:250, y:30,  w:270, h:140, title:'Papaki Infrastructure (hosting)' };
+const gSkroutz = { x:900, y:30,  w:270, h:140, title:'Skroutz (vendor)' };
+const gPcs     = { x:250, y:630, w:270, h:130, title:'GenPro staff PCs' };
+const gSoftone = { x:620, y:630, w:280, h:130, title:'SoftOne Cloud (vendor)' };
+
+const eEmployee = { pts:[[150,690],[270,690]] };
+const eClientErp = { pts:[[500,700],[640,700]], label:'reads / writes', lx:570, ly:692 };
+const eCustMag  = { pts:[[150,90],[270,90]] };
+const eCustSk   = { pts:[[85,60],[85,12],[1035,12],[1035,65]], label:'browse and order', lx:560, ly:8 };
+const eAdminCl  = { pts:[[120,370],[120,615],[385,615],[385,665]] };
+const eAdminMag = { pts:[[150,325],[215,325],[215,125],[270,125]] };
+const eAdminSk  = { pts:[[150,345],[235,345],[235,188],[1035,188],[1035,145]], label:'merchant portal', lx:700, ly:181 };
+const eMagSk    = { pts:[[500,95],[920,95]], label:'feed, stock, prices (TBD)', lx:710, ly:88 };
+const eSkMag    = { pts:[[920,125],[500,125]], label:'orders (TBD)', lx:710, ly:139 };
+const eBridgeErp= { pts:[[330,390],[330,598],[760,598],[760,665]], both:true, label:'sync items, prices, stock, orders (TBD: DB link / API / files)', lx:545, ly:590 };
+const baseEdgesCommon = [eEmployee, eClientErp, eCustMag, eCustSk];
+
+/* ---------- stages ---------- */
+const bridge0 = { x:280, y:310, w:200, h:80, kind:'integ', title:'GenPro Bridge', tech:'[TBD technology]', lines:['ERP and e-commerce sync','(direction per entity TBD)'] };
+const bridgeDb0 = { x:560, y:310, w:190, h:80, kind:'db', title:'Bridge Local DB', tech:'[TBD engine]', lines:['Staging / mapping store'] };
+
+const stages = [
+{
+  id:'00', name:'00 As-Is', sub:'Transcribed from Confluence', base:null,
+  lead:'Today the bridge and its database run on-prem and talk directly to the ERP cloud database and to Magento. Magento and Skroutz are also linked directly in both directions, and the admin works in several systems by hand.',
+  groups:[ gPapaki, gSkroutz, gPcs, gSoftone, { x:250, y:240, w:600, h:250, title:'GenPro Central Store (on-prem)' } ],
+  nodes:[ customer, admin, employee, magento, skroutz, erp, client, bridge0, bridgeDb0 ],
+  edges:[ ...baseEdgesCommon, eAdminCl, eAdminMag, eAdminSk, eMagSk, eSkMag,
+    { pts:[[380,310],[380,145]], both:true, label:'push catalogue, stock, prices; pull orders (TBD)', lx:392, ly:222, anchor:'start' },
+    { pts:[[480,350],[560,350]] }, eBridgeErp ],
+  changes:[ 'Baseline. Nothing here is new; it is what the Confluence diagram shows.',
+            'Protocols, schedules and failure handling are not in the diagram. Every TBD must be verified before stage 02 is built.' ],
+  open:[ 'How does the bridge talk to the ERP (DB link, web services, files), and in which direction per entity?',
+         'How does it talk to Magento (API, direct DB writes, CSV import)? Cron, event or manual?',
+         'What is the bridge built with, who maintains it, and what is in its local DB?',
+         'How do the Skroutz feed and orders flow (XML feed, API, extension)? How do orders reach the ERP?',
+         'What does the admin do directly in Magento, Skroutz and the client app?',
+         'Papaki hosting type, backups, staging environment, deploy process?',
+         'What fails today and how often? This sets the order of the stages.' ],
+  omit:null
+},
+{
+  id:'01', name:'01 v.2 Draft', sub:'Your first draft', base:'00 As-Is',
+  lead:'The bridge and its database move to AWS or Google Cloud and become the single hub for the ERP, Magento and Skroutz. The direct Magento to Skroutz link disappears and the admin works through the bridge.',
+  groups:[ gPapaki, gSkroutz, gPcs, gSoftone, { x:250, y:240, w:600, h:250, title:'AWS / Google Cloud (OPEN: provider)', status:'chg', tint:'#fffaf0' } ],
+  nodes:[ customer, admin, employee, magento, skroutz, erp, client,
+          { ...bridge0, status:'chg', lines:['Single hub: ERP, Magento,','Skroutz (TBD)'] }, bridgeDb0 ],
+  edges:[ ...baseEdgesCommon,
+    { ...eAdminCl, status:'removed' }, { ...eAdminMag, status:'removed' }, { ...eAdminSk, status:'removed' },
+    { ...eMagSk, status:'removed' }, { ...eSkMag, status:'removed' },
+    { pts:[[150,350],[280,350]], status:'new', label:'OPEN: admin UI?', lx:215, ly:342 },
+    { pts:[[380,310],[380,145]], both:true, label:'catalogue, stock, prices, orders (TBD)', lx:392, ly:222, anchor:'start' },
+    { pts:[[450,310],[450,205],[1035,205],[1035,145]], both:true, status:'new', label:'feed, stock, prices, orders (TBD)', lx:760, ly:198 },
+    { pts:[[480,350],[560,350]] }, eBridgeErp ],
+  changes:[ '<span class="tag chg">CHG</span>Bridge and local DB move from the on-prem store to AWS / Google Cloud.',
+            '<span class="tag new">NEW</span>Bridge to Skroutz link; Skroutz is now reached through the hub.',
+            '<span class="tag rem">DEL</span>Direct Magento to Skroutz link (red dashed).',
+            '<span class="tag new">NEW</span>Admin connects to the bridge; direct admin links to Magento, Skroutz and the client app are not drawn.',
+            'Magento stays at Papaki. The hub is still a single bridge, so cloud hosting alone does not fix failure handling.' ],
+  open:[ 'AWS or Google Cloud?',
+         'What is the second "Local Db" attached to SoftOne Cloud in the v.2 draft? Not modelled yet.',
+         'Does the admin use a new bridge UI, or still log in to Magento and the Skroutz portal?',
+         'Does Magento stay at Papaki?' ],
+  omit:null
+},
+{
+  id:'02', name:'02 Stabilise', sub:'Draft, no cloud move', base:'00 As-Is',
+  lead:'Same hosting and topology as today. The bridge only detects changes and publishes them to a durable queue. A worker applies them idempotently with retry and a dead-letter queue. Reconciliation and monitoring make drift and failures visible.',
+  groups:[ gPapaki, gSkroutz, gPcs, gSoftone,
+           { x:250, y:240, w:650, h:350, title:'GenPro Central Store (on-prem), single host', status:'chg', tint:'#fffaf0' },
+           { x:960, y:250, w:220, h:130, title:'Monitoring (OPEN)', status:'new', tint:'#f3faf6' } ],
+  nodes:[ customer, admin, employee, magento, skroutz, erp, client,
+    { x:275, y:300, w:170, h:80, kind:'integ', status:'new', title:'Sync Worker', tech:'[TBD]', lines:['Idempotent apply + retry','Also writes orders to ERP'] },
+    { x:480, y:300, w:150, h:80, kind:'queue', status:'new', title:'Sync Queue', tech:'[Broker TBD]', lines:['Durable change commands'] },
+    { x:665, y:300, w:190, h:80, kind:'integ', status:'chg', title:'GenPro Bridge', tech:'[TBD technology]', lines:['Detects changes, publishes','(no longer writes to Magento)'] },
+    { x:275, y:450, w:170, h:80, kind:'integ', status:'new', title:'Reconciliation Job', tech:'[Scheduled, read-only]', lines:['Compares ERP, Magento,','Skroutz; reports drift'] },
+    { x:480, y:450, w:150, h:80, kind:'queue', status:'new', title:'Dead-Letter Queue', tech:'[Broker]', lines:['Parked, replayable'] },
+    { x:665, y:450, w:190, h:80, kind:'db', title:'Bridge DB', tech:'[TBD engine]', lines:['Sync state + idempotency keys'] },
+    { x:975, y:290, w:190, h:70, kind:'ops', status:'new', title:'Monitoring & Alerting', tech:'[SaaS / self-hosted TBD]', lines:['Alerts the admin'] } ],
+  edges:[ ...baseEdgesCommon, eAdminCl, eAdminMag, eAdminSk, eMagSk, eSkMag,
+    { pts:[[380,300],[380,145]], both:true, status:'new', label:'apply updates, fetch orders (TBD)', lx:392, ly:222, anchor:'start' },
+    { pts:[[665,340],[630,340]], status:'new', label:'publish', lx:647, ly:331 },
+    { pts:[[445,340],[480,340]], status:'new', label:'consume', lx:462, ly:331 },
+    { pts:[[420,380],[420,415],[555,415],[555,450]], status:'new', label:'after N failures', lx:490, ly:408 },
+    { pts:[[760,380],[760,450]] },
+    { pts:[[855,340],[935,340],[935,598],[800,598],[800,665]], status:'chg', label:'detect changes (TBD)', lx:943, ly:480, anchor:'start' },
+    { pts:[[900,300],[975,300]], status:'new', dash:true, label:'metrics, logs', lx:937, ly:292 },
+    { pts:[[1130,290],[1130,232],[80,232],[80,310]], status:'new', label:'alerts', lx:1000, ly:226 } ],
+  changes:[ '<span class="tag new">NEW</span>Sync Queue and Dead-Letter Queue. Nothing is dropped silently; failures are replayable.',
+            '<span class="tag new">NEW</span>Sync Worker applies commands idempotently with retry and backoff, replacing the direct bridge to Magento sync.',
+            '<span class="tag chg">CHG</span>Bridge only detects changes and publishes; its DB now also holds idempotency keys.',
+            '<span class="tag new">NEW</span>Reconciliation job compares ERP, Magento and Skroutz nightly and reports drift. It never fixes anything.',
+            '<span class="tag new">NEW</span>Monitoring: heartbeats, queue depth, dead-letter count; alerts go to the admin.',
+            'Not changed: hosting, Magento to Skroutz direct link (stage 03), single host (stage 04).' ],
+  open:[ 'Broker on the bridge host, managed service, or a DB outbox table? (ADR-0002)',
+         'Monitoring: SaaS or self-hosted? Alert channel?',
+         'Worker technology: same stack as the bridge or new?',
+         'If the bridge writes into Magento\'s database today, does the worker keep that or switch to the Magento API?',
+         'Alert and exit thresholds must come from rollout steps 1 and 2 (observe, reconcile).' ],
+  omit:'Omitted for readability: reconciliation reads from ERP, Magento and Skroutz; worker also writes orders to the ERP and records keys in the Bridge DB; every component sends metrics to Monitoring (one dashed link shown). The full set is in workspace.dsl.',
+  extra:{ title:'Failure path: a stock change while Magento is failing', steps:[
+    ['Bridge detects a stock change in the ERP',''],
+    ['Bridge publishes a stock-update','key = sku + version'],
+    ['Worker consumes the command',''],
+    ['Worker applies it to Magento','times out'],
+    ['Retry with exponential backoff','not acknowledged until success'],
+    ['After N failures the command is parked','dead-letter queue'],
+    ['Dead-letter count rises','Monitoring sees it'],
+    ['Admin is alerted','command can be replayed'] ], bad:[3,4,5], good:[7] }
+}
+];
+
+/* ---------- UI ---------- */
+let cur = 0;
+const $ = id => document.getElementById(id);
+
+function legend(hl) {
+  const items = hl ? [['new','New'],['chg','Changed'],['rem','Removed (dashed)']] : [];
+  const kinds = [['ctr','Container'],['integ','Integration code'],['db','Database'],['queue','Queue'],['ext','External system'],['person','Person']];
+  $('legend').innerHTML = kinds.map(k => `<span><i class="sw" style="background:${C[k[0]]}"></i>${k[1]}</span>`).join('') +
+    items.map(k => `<span><i class="sw" style="background:none;border:2px solid ${C[k[0]==='chg'?'chg':k[0]==='rem'?'rem':'new']}"></i>${k[1]}</span>`).join('');
+}
+
+function show(i) {
+  cur = i;
+  const s = stages[i], hl = $('hl').checked && !!s.base;
+  document.querySelectorAll('.tab').forEach((b, j) => b.classList.toggle('on', j === i));
+  $('lead').textContent = s.lead;
+  $('base').textContent = s.base || '(baseline)';
+  $('hl').disabled = !s.base;
+  $('svgwrap').innerHTML = render(s, hl);
+  legend(hl);
+  $('changes').innerHTML = s.changes.map(c => `<li>${c}</li>`).join('');
+  $('open').innerHTML = s.open.map(c => `<li class="q">${esc(c)}</li>`).join('');
+  $('omit').textContent = s.omit || '';
+  $('extra').innerHTML = s.extra ? `<div class="card" style="margin-top:20px"><h2>${esc(s.extra.title)}</h2><div class="steps">${
+    s.extra.steps.map((st, k) => `<div class="step ${s.extra.bad.includes(k)?'bad':s.extra.good.includes(k)?'good':''}"><b>${k+1}</b>${esc(st[0])}${st[1]?`<br><small style="color:#5d6b7a">${esc(st[1])}</small>`:''}</div>`).join('')
+  }</div></div>` : '';
+}
+
+stages.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.className = 'tab'; b.innerHTML = `${esc(s.name)}<small>${esc(s.sub)}</small>`;
+  b.onclick = () => show(i);
+  $('tabs').appendChild(b);
+});
+$('hl').onchange = () => show(cur);
+$('dl').onclick = () => {
+  const blob = new Blob([$('svg').outerHTML], { type:'image/svg+xml' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `genpro-${stages[cur].id}.svg`; a.click();
+};
+show(0);
+</script>
+</body>
+</html>
